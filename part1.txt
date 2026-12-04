@@ -1,0 +1,48 @@
+Part 1: Node Internals
+1. What is the Node.js Event Loop?
+The Event Loop is a mechanism in Node.js that allows non-blocking I/O operations to be performed even though JavaScript execution runs on a single thread. It continuously checks the Call Stack and the queues (such as timers, I/O callbacks, setImmediate, and close callbacks) and executes callbacks once the Call Stack is empty, moving through distinct phases in each iteration ("tick").
+
+2. What is Libuv and What Role Does It Play in Node.js?
+Libuv is a multi-platform C library that provides Node.js with its asynchronous I/O capabilities and the Event Loop. Its main roles include:
+
+Implementing and managing the Event Loop.
+
+Handling non-blocking network and OS-level asynchronous operations (such as TCP/UDP sockets, DNS lookups, and file system / child processes where applicable).
+
+Managing a Thread Pool for operations that cannot be performed purely asynchronously by the OS kernel (such as certain file system operations and crypto tasks).
+
+3. How Does Node.js Handle Asynchronous Operations Under the Hood?
+When an asynchronous operation is called in Node.js:
+
+JavaScript delegates the task through Node.js bindings down to Libuv (or V8/internal APIs).
+
+Depending on the operation, Libuv either relies on OS async mechanisms (like epoll on Linux, kqueue on macOS, or IOCP on Windows—common for network I/O) or assigns the work to a worker thread in Libuv's Thread Pool.
+
+While the operation runs in the background, the main JavaScript thread continues executing synchronous code without blocking.
+
+Once finished, Libuv places the corresponding callback into the appropriate queue so the Event Loop can run it when the Call Stack is clear.
+
+4. What is the Difference Between the Call Stack, Event Queue, and Event Loop in Node.js?
+Call Stack: Tracks currently executing synchronous functions (LIFO — Last In, First Out). Only one frame executes at a time on the main thread.
+
+Event Queue (Callback/Task Queues): Holds callbacks waiting to be executed after asynchronous operations complete (alongside microtask queues like Promise callbacks and process.nextTick, which are drained at specific points).
+
+Event Loop: The coordinator/scheduler that checks whether the Call Stack is empty and pulls ready callbacks from the queues to push onto the Call Stack for execution.
+
+5. What is the Node.js Thread Pool and How to Set the Thread Pool Size?
+The Thread Pool is a pool of background worker threads managed by Libuv (default size is 4 threads) used to execute heavy or blocking-at-the-OS-level tasks off the main JavaScript thread—such as certain fs operations, DNS lookup, crypto (pbkdf2, scrypt, randomBytes), and zlib.
+
+How to set the Thread Pool size: Set the environment variable UV_THREADPOOL_SIZE (typically from 1 up to 1024) before the thread pool is initialized in your Node.js process:
+
+Linux / macOS (Bash): UV_THREADPOOL_SIZE=8 node app.js
+
+Windows (PowerShell): $env:UV_THREADPOOL_SIZE=8; node app.js
+
+Windows (CMD): set UV_THREADPOOL_SIZE=8 && node app.js
+
+Inside code (before triggering thread pool work): process.env.UV_THREADPOOL_SIZE = '8';
+
+6. How Does Node.js Handle Blocking and Non-Blocking Code Execution?
+Blocking Code: Operations (like synchronous fs.readFileSync() or heavy CPU loops) run directly on the main thread and hold up the Call Stack until they finish, preventing the Event Loop from handling other requests or callbacks in the meantime.
+
+Non-Blocking Code: Operations (like fs.readFile() or network I/O) initiate the task via Libuv with a callback/Promise and return immediately so the main thread stays free to handle other operations; once completed, the callback is queued and executed via the Event Loop.
